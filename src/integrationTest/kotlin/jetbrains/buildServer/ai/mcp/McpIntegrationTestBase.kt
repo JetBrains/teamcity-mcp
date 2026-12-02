@@ -216,6 +216,15 @@ abstract class McpIntegrationTestBase {
         }
     }
 
+    protected fun serverBuildNumber(): String {
+        val response = sendTeamCityRequest("/app/rest/server?fields=buildNumber")
+        check(response.statusCode() in 200..299) {
+            "Failed to read server info: HTTP ${response.statusCode()} body=${response.body()}"
+        }
+        return json.parseToJsonElement(response.body()).jsonObject["buildNumber"]?.jsonPrimitive?.content
+            ?: error("Server info response missing 'buildNumber'")
+    }
+
     protected fun prop(name: String): String? = System.getProperty(name) ?: System.getenv(name)
 
     private fun sendTeamCityRequest(

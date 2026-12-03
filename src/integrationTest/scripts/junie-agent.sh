@@ -64,6 +64,7 @@ cmd_run_prompt() {
         "$container" \
         timeout 180 junie \
             --auth="$api_key" \
+            --trust-project \
             --output-format json \
             "$prompt"
 }

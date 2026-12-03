@@ -77,6 +77,7 @@ class JunieAgentE2eTest : McpIntegrationTestBase() {
     @Test
     @Order(1)
     fun `agent retrieves server info via REST tool`() {
+        val buildNumber = serverBuildNumber()
         val output = runJuniePrompt(
             "Use the teamcity_rest_get tool to call /app/rest/server with query fields=version,buildNumber.\n" +
                 "Print the result on a line starting with:\n" +
@@ -85,10 +86,7 @@ class JunieAgentE2eTest : McpIntegrationTestBase() {
         output.dump("rest tool")
             .assumeJunieAvailable("rest tool")
             .assertJunieSuccess("rest tool")
-            .assertOutputContainsAny(
-                "SERVER:", "version", "buildNumber",
-                message = "agent must report server info retrieved via REST tool"
-            )
+            .assertOutputContains(buildNumber, message = "agent must report the build number retrieved via REST tool")
     }
 
     @Test
@@ -98,21 +96,16 @@ class JunieAgentE2eTest : McpIntegrationTestBase() {
         retryOnAssertionFailure("combined prompt") {
             val output = runJuniePrompt(
                 "1. List all available MCP tools. Print each as: TOOL: <name>\n" +
-                    "2. Then call \"introduce_yourself\" tool with name \"Junie\".\n" +
-                    "3. Print the tool's response on a single line starting with the prefix: " +
-                    "RESULT: <text returned by the tool>\n" +
-                    "Do not skip any of the steps. The final line of your reply MUST be the 'RESULT:' line.")
+                    "2. Then call \"introduce_yourself\" tool.\n" +
+                    "3. Print the result as: RESULT: <text>\n" +
+                    "In the final output print both the 'TOOL:' and 'RESULT:' lines")
 
             output.dump("combined prompt")
                 .assumeJunieAvailable("combined prompt")
                 .assertJunieSuccess("combined prompt")
+                .assertOutputContains("teamcity_rest_get", message = "output must list TeamCity MCP tools")
                 .assertOutputContainsAny(
-                    "introduce_yourself", "mcp_teamcity_introduce_yourself",
-                    "TOOL:", "MCP tools",
-                    message = "output must reference MCP tools"
-                )
-                .assertOutputContainsAny(
-                    "Hello, Junie", "TeamCity MCP server",
+                    "Hello, Junie", "I am TeamCity MCP server",
                     message = "introduce_yourself tool must have been called and returned a response"
                 )
         }
@@ -150,7 +143,7 @@ class JunieAgentE2eTest : McpIntegrationTestBase() {
             "Use the teamcity_pipeline_get tool to call path /app/pipeline with no query.\n" +
                 "Then print one line starting with:\n" +
                 "PIPELINES: <short summary of what was returned>\n" +
-                "The summary must explicitly mention the pipeline named \"" + seededPipelineName + "\" if it is present.\n" +
+                "The summary must list the name of every pipeline in the response.\n" +
                 "If the response is a JSON array, include how many pipeline objects it contains.")
 
         output.dump("pipeline tool")

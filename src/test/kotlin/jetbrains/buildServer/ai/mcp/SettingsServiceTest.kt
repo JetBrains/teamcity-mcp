@@ -122,6 +122,26 @@ class SettingsServiceTest {
     }
 
     @Test
+    fun `non-personal builds are disallowed by default`() {
+        mockkStatic(TeamCityProperties::class)
+        val model = mockk<TeamCityProperties.Model>(relaxed = true)
+        every { model.getPropertyOrNull(any()) } returns null
+        every { TeamCityProperties.getModel() } returns model
+
+        assertFalse(settingsService.isNonPersonalBuildAllowed())
+    }
+
+    @Test
+    fun `non-personal builds can be allowed explicitly`() {
+        mockkStatic(TeamCityProperties::class)
+        val model = mockk<TeamCityProperties.Model>(relaxed = true)
+        every { model.getPropertyOrNull(MCP_REST_POST_ALLOW_NON_PERSONAL) } returns "true"
+        every { TeamCityProperties.getModel() } returns model
+
+        assertTrue(settingsService.isNonPersonalBuildAllowed())
+    }
+
+    @Test
     fun `rest post allowlist returns null when property is absent`() {
         mockkStatic(TeamCityProperties::class)
         every { TeamCityProperties.getPropertyOrNull(MCP_REST_POST_ALLOWED_PATHS) } returns null

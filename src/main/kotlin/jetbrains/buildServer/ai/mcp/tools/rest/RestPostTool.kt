@@ -2,12 +2,16 @@ package jetbrains.buildServer.ai.mcp.tools.rest
 
 import com.intellij.openapi.diagnostic.Logger
 import jetbrains.buildServer.ai.mcp.BUILD_QUEUE_PATH
+import jetbrains.buildServer.ai.mcp.MCP_REST_POST_ALLOW_NON_PERSONAL
 import jetbrains.buildServer.ai.mcp.SettingsService
 import jetbrains.buildServer.ai.mcp.tools.BraveModeAwareMcpTool
 import jetbrains.buildServer.ai.mcp.tools.McpToolAnnotations
 import jetbrains.buildServer.ai.mcp.tools.McpToolResult
 import jetbrains.buildServer.ai.mcp.tools.McpToolSchema
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -58,7 +62,8 @@ class RestPostTool(
         |
         |Before triggering a build to $BUILD_QUEUE_PATH, determine the target branch from the user's working context (current git branch via `git rev-parse --abbrev-ref HEAD`, the branch open in the IDE, or by asking). Pass it as `branchName` in the body. Without `branchName`, the build runs on the configuration's default branch — rarely what the user actually wants. The response includes a warning note when `branchName` is missing.
         |
-        |Limited to allowed endpoints (default: $BUILD_QUEUE_PATH). All requests are enforced as personal builds — the tool automatically sets `"personal": true` in the request body.
+        |Limited to allowed endpoints (default: $BUILD_QUEUE_PATH). Requests are personal builds by default: the tool sets `"personal"` in the request body from the `personal` parameter (default `true`) and ignores any `personal` key in `body`.
+        |Pass `personal: false` only when the user explicitly asks for a regular (non-personal) build. Such a build is visible to the team and affects the build chain. The server must enable the `$MCP_REST_POST_ALLOW_NON_PERSONAL` internal property, otherwise the tool returns an error.
         |Use this for safe, isolated actions such as queueing a personal build and then inspecting it with teamcity_rest_get and teamcity_build_log.
         |
         |Response format: same JSON envelope as teamcity_rest_get — meta(url, statusCode, notes), contentType, body/bodyText.
@@ -85,7 +90,7 @@ class RestPostTool(
                 put("type", "string")
                 put(
                     "description", """
-                    |JSON request body. Must be a JSON object. The tool automatically enforces `"personal": true`. Always set `branchName` (see Branch awareness in the tool description above).
+                    |JSON request body. Must be a JSON object. A `personal` key in the body is ignored: the tool sets it from the `personal` parameter. Always set `branchName` (see Branch awareness in the tool description above).
                     |
                     |Preferred (with branch):
                     |  {"buildType":{"id":"MyBuildConfig_Build"},"branchName":"feature-branch"}
@@ -104,6 +109,16 @@ class RestPostTool(
                     "description", """
                     |Field selection for the response. Include `branchName` so the response confirms which branch the build was queued on.
                     |Example: id,number,status,personal,branchName,buildType(id,name)
+                """.trimMargin()
+                )
+            }
+            putJsonObject("personal") {
+                put("type", "boolean")
+                put("default", true)
+                put(
+                    "description", """
+                    |Whether to queue a personal build (default: true).
+                    |Set to false only when the user explicitly asks for a regular build. Requires the `$MCP_REST_POST_ALLOW_NON_PERSONAL` internal property on the server.
                 """.trimMargin()
                 )
             }
@@ -142,15 +157,29 @@ class RestPostTool(
             return McpToolResult.error("'body' must be a JSON object, not a JSON array or primitive")
         }
 
+        val personal = when (val raw = arguments["personal"]) {
+            null, JsonNull -> true
+            is JsonPrimitive -> raw.booleanOrNull
+            else -> null
+        } ?: return McpToolResult.error("'personal' must be a boolean")
+
+        if (!personal && !settingsService.isNonPersonalBuildAllowed()) {
+            return McpToolResult.error(
+                "Non-personal builds are disabled on this server (internal property `$MCP_REST_POST_ALLOW_NON_PERSONAL`). " +
+                        "Tell the user that a TeamCity administrator must enable this property. " +
+                        "Queue a personal build instead only if the user asks for one."
+            )
+        }
+
         val client = restApiClient
             ?: return McpToolResult.error("REST API client is not configured")
 
-        // Enforce personal=true and default comment for buildQueue
+        // The personal parameter replaces any personal key in the body; add a default comment for buildQueue
         val enforcedBody = buildJsonObject {
             parsedBody.forEach { (key, value) ->
                 if (key != "personal") put(key, value)
             }
-            put("personal", true)
+            put("personal", personal)
             if (normalizedPath == BUILD_QUEUE_PATH && !parsedBody.containsKey("comment")) {
                 putJsonObject("comment") {
                     put("text", "Triggered via MCP")
@@ -165,10 +194,13 @@ class RestPostTool(
 
         return try {
             val response = client.post(normalizedPath, query, enforcedBody.toString())
-            val notes = mutableListOf("\"personal\": true was enforced in the request body.")
+            val notes = mutableListOf(
+                if (personal) "\"personal\": true was enforced in the request body."
+                else "\"personal\": false was set in the request body: this build is not personal and is visible to the team."
+            )
             if (normalizedPath == BUILD_QUEUE_PATH && !parsedBody.containsKey("branchName")) {
                 notes.add(
-                    "No `branchName` was provided — the personal build was queued on the configuration's default branch. " +
+                    "No `branchName` was provided — the build was queued on the configuration's default branch. " +
                             "If the user is working on a non-default branch, retrigger with `branchName` in the body."
                 )
             }

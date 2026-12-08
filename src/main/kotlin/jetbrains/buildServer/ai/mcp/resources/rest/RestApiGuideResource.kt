@@ -1,6 +1,7 @@
 package jetbrains.buildServer.ai.mcp.resources.rest
 
 import jetbrains.buildServer.ai.mcp.BUILD_QUEUE_PATH
+import jetbrains.buildServer.ai.mcp.MCP_REST_POST_ALLOW_NON_PERSONAL
 import jetbrains.buildServer.ai.mcp.resources.BraveModeAwareMcpResource
 import jetbrains.buildServer.ai.mcp.tools.rest.RestToolUtils
 import org.springframework.stereotype.Component
@@ -503,14 +504,16 @@ class RestApiGuideResource : BraveModeAwareMcpResource {
     
     # Part 2: Triggering Actions (`teamcity_rest_post`)
     
-    ## Important Constraint: Personal Builds Only
+    ## Important Constraint: Personal Builds by Default
     
-    All builds triggered through this tool are **personal builds**. The tool automatically enforces `"personal": true` in every request body. You cannot override this — any `"personal": false` in your body will be replaced with `true`.
+    Builds triggered through this tool are **personal builds** by default. The tool sets `"personal"` in every request body from the `personal` parameter (default `true`). Any `personal` key in your body is ignored.
     
     Personal builds:
     - Run in isolation and do not affect the main build chain
     - Are visible only to the triggering user by default
     - Are safe for experimentation and testing
+    
+    Pass `personal: false` only when the user explicitly asks for a regular (non-personal) build. A regular build is visible to the team and affects downstream build chains. The server administrator must enable the `$MCP_REST_POST_ALLOW_NON_PERSONAL` internal property, otherwise the tool returns an error. In that case, tell the user instead of retrying.
     
     ## Tool Parameters
     
@@ -520,6 +523,7 @@ class RestApiGuideResource : BraveModeAwareMcpResource {
     | `body` | Yes | JSON object request body |
     | `query` | No | Extra query parameters without leading `?` (for example `moveToTop=true`) |
     | `fields` | No | Field selection for the response (e.g., `id,number,status`) |
+    | `personal` | No | `true` (default) queues a personal build; `false` queues a regular build when the server allows it |
     
     ## Allowed Endpoints
     
@@ -593,7 +597,7 @@ class RestApiGuideResource : BraveModeAwareMcpResource {
     {"meta": {"url": "$BUILD_QUEUE_PATH", "statusCode": 200, "notes": ["\"personal\": true was enforced in the request body."]}, "contentType": "application/json", "body": {"id": 12345, "personal": true, "buildType": {"id": "MyProject_Build"}}}
     ```
     
-    - `meta.notes` will always include a reminder that personal mode was enforced.
+    - `meta.notes` always states whether the build was personal.
     - Use `fields` to control response size.
     
     ## POST Error Recovery

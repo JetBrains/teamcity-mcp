@@ -1,8 +1,12 @@
 package jetbrains.buildServer.ai.mcp.tools.rest
 
+import jetbrains.buildServer.ai.mcp.MCP_REST_POST_ALLOW_NON_PERSONAL
 import jetbrains.buildServer.ai.mcp.SettingsService
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -18,10 +22,12 @@ class RestPostToolTest {
     private val json = Json
 
     private fun settings(
-        allowedPaths: Set<String> = setOf("/app/rest/buildQueue")
+        allowedPaths: Set<String> = setOf("/app/rest/buildQueue"),
+        nonPersonalAllowed: Boolean = false
     ): SettingsService {
         val s = mockk<SettingsService>()
         every { s.getRestPostAllowedPaths() } returns allowedPaths
+        every { s.isNonPersonalBuildAllowed() } returns nonPersonalAllowed
         return s
     }
 
@@ -85,6 +91,15 @@ class RestPostToolTest {
             assertTrue(props.containsKey("body"))
             assertTrue(props.containsKey("query"))
             assertTrue(props.containsKey("fields"))
+        }
+
+        @Test
+        fun `schema declares optional boolean personal property`() {
+            val tool = tool()
+            val personal = tool.inputSchema.properties!!["personal"]!!.jsonObject
+            assertEquals("boolean", personal["type"]!!.jsonPrimitive.content)
+            assertEquals("true", personal["default"]!!.jsonPrimitive.content)
+            assertFalse(tool.inputSchema.required!!.contains("personal"))
         }
 
         @Test
@@ -393,6 +408,85 @@ class RestPostToolTest {
             })
             assertTrue(result.isError)
             assertTrue(result.text.contains("JSON object"))
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // personal parameter
+    // -----------------------------------------------------------------------
+
+    @Nested
+    inner class PersonalParameter {
+        private fun args(personal: JsonElement, body: String = """{"buildType":{"id":"bt1"}}""") = buildJsonObject {
+            put("path", "/app/rest/buildQueue")
+            put("body", body)
+            put("personal", personal)
+        }
+
+        private fun sentPersonal(client: CapturingClient) =
+            json.parseToJsonElement(client.capturedBody!!).jsonObject["personal"]!!.jsonPrimitive.content
+
+        @Test
+        fun `personal true queues a personal build`() = runBlocking {
+            val client = CapturingClient()
+            val result = tool(client).execute(args(JsonPrimitive(true)))
+            assertFalse(result.isError)
+            assertEquals("true", sentPersonal(client))
+        }
+
+        @Test
+        fun `personal null queues a personal build`() = runBlocking {
+            val client = CapturingClient()
+            val result = tool(client).execute(args(JsonNull))
+            assertFalse(result.isError)
+            assertEquals("true", sentPersonal(client))
+        }
+
+        @Test
+        fun `personal false is rejected when the server does not allow it`() = runBlocking {
+            val client = CapturingClient()
+            val result = tool(client, settings(nonPersonalAllowed = false)).execute(args(JsonPrimitive(false)))
+            assertTrue(result.isError)
+            assertTrue(result.text.contains(MCP_REST_POST_ALLOW_NON_PERSONAL))
+            assertNull(client.capturedBody)
+        }
+
+        @Test
+        fun `personal false queues a regular build when the server allows it`() = runBlocking {
+            val client = CapturingClient()
+            val result = tool(client, settings(nonPersonalAllowed = true)).execute(args(JsonPrimitive(false)))
+            assertFalse(result.isError)
+            assertEquals("false", sentPersonal(client))
+            val notes = parseResultJson(result.text)["meta"]!!.jsonObject["notes"]!!.jsonArray
+            assertFalse(notes.any { it.jsonPrimitive.content.contains("enforced") })
+            assertTrue(notes.any { it.jsonPrimitive.content.contains("\"personal\": false") })
+        }
+
+        @Test
+        fun `personal string false is accepted as a boolean`() = runBlocking {
+            val client = CapturingClient()
+            val result = tool(client, settings(nonPersonalAllowed = true)).execute(args(JsonPrimitive("false")))
+            assertFalse(result.isError)
+            assertEquals("false", sentPersonal(client))
+        }
+
+        @Test
+        fun `body personal key is ignored in favor of the parameter`() = runBlocking {
+            val client = CapturingClient()
+            tool(client, settings(nonPersonalAllowed = true))
+                .execute(args(JsonPrimitive(false), body = """{"buildType":{"id":"bt1"},"personal":true}"""))
+            assertEquals("false", sentPersonal(client))
+        }
+
+        @Test
+        fun `non-boolean personal value is rejected`() = runBlocking {
+            for (value in listOf(JsonPrimitive("maybe"), buildJsonObject { })) {
+                val client = CapturingClient()
+                val result = tool(client, settings(nonPersonalAllowed = true)).execute(args(value))
+                assertTrue(result.isError, "personal=$value must be rejected")
+                assertTrue(result.text.contains("'personal' must be a boolean"))
+                assertNull(client.capturedBody)
+            }
         }
     }
 

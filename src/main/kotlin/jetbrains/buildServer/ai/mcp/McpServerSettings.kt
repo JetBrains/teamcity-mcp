@@ -25,6 +25,7 @@ const val MCP_TOOLS_ENABLED = "teamcity.ai.mcp.tools.enabled"
 const val MCP_RESOURCES_ENABLED = "teamcity.ai.mcp.resources.enabled"
 const val MCP_REST_POST_ALLOWED_PATHS = "teamcity.ai.mcp.rest.post.allowed.paths"
 const val MCP_PIPELINE_POST_ALLOWED_PATHS = "teamcity.ai.mcp.pipeline.post.allowed.paths"
+const val MCP_REST_POST_ALLOW_NON_PERSONAL = "teamcity.ai.mcp.rest.post.allowNonPersonal"
 
 const val BUILD_QUEUE_PATH = "/app/rest/buildQueue"
 
@@ -101,6 +102,11 @@ class SettingsService {
     fun getRestPostAllowedPaths(): Set<String>? = parsePathSet(MCP_REST_POST_ALLOWED_PATHS)
 
     fun getPipelinePostAllowedPaths(): Set<String>? = parsePathSet(MCP_PIPELINE_POST_ALLOWED_PATHS)
+
+    /**
+     * Whether the safe-mode POST tool may queue non-personal builds when the agent passes `personal: false`.
+     */
+    fun isNonPersonalBuildAllowed() = TeamCityProperties.getBoolean(MCP_REST_POST_ALLOW_NON_PERSONAL)
 
     private fun parsePathSet(propertyName: String): Set<String>? {
         val raw = TeamCityProperties.getPropertyOrNull(propertyName) ?: return null

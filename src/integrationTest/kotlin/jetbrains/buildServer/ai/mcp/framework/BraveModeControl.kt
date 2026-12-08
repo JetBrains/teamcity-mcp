@@ -6,7 +6,8 @@ import java.util.Properties
 
 /**
  * Toggles the `teamcity.ai.mcp.braveMode.enabled` internal property at runtime
- * for tests that need to flip between safe and brave modes.
+ * for tests that need to flip between safe and brave modes. [readProperty],
+ * [setProperty] and [restoreProperty] do the same for other MCP internal properties.
  *
  * Writes `$TC_DATA_PATH/config/internal.properties`. TeamCity watches this file
  * and reloads properties within ~10s of modification; callers should poll the
@@ -32,39 +33,50 @@ object BraveModeControl {
     }
 
     /** Returns the current value of the brave-mode property, or null if unset. */
-    fun readBraveMode(): String? {
-        val file = internalPropertiesFile()
-        if (!file.exists()) return null
-        val props = Properties()
-        file.inputStream().use { props.load(it) }
-        return props.getProperty(MCP_BRAVE_MODE_TOGGLE)
-    }
+    fun readBraveMode(): String? = readProperty(MCP_BRAVE_MODE_TOGGLE)
 
-    fun setBraveMode(enabled: Boolean) {
-        val file = internalPropertiesFile()
-        val props = Properties()
-        if (file.exists()) file.inputStream().use { props.load(it) }
-        props.setProperty(MCP_BRAVE_MODE_TOGGLE, enabled.toString())
-        writeProps(file, props)
-    }
+    fun setBraveMode(enabled: Boolean) = setProperty(MCP_BRAVE_MODE_TOGGLE, enabled.toString())
 
     /**
      * Restore the brave-mode property to a previous value captured via [readBraveMode].
      * Passing `null` removes the property entirely.
      */
-    fun restoreBraveMode(previous: String?) {
+    fun restoreBraveMode(previous: String?) = restoreProperty(MCP_BRAVE_MODE_TOGGLE, previous)
+
+    /** Returns the current value of the internal property [name], or null if unset. */
+    fun readProperty(name: String): String? {
+        val file = internalPropertiesFile()
+        if (!file.exists()) return null
+        val props = Properties()
+        file.inputStream().use { props.load(it) }
+        return props.getProperty(name)
+    }
+
+    fun setProperty(name: String, value: String) {
+        val file = internalPropertiesFile()
+        val props = Properties()
+        if (file.exists()) file.inputStream().use { props.load(it) }
+        props.setProperty(name, value)
+        writeProps(file, props)
+    }
+
+    /**
+     * Restore the internal property [name] to a previous value captured via [readProperty].
+     * Passing `null` removes the property entirely.
+     */
+    fun restoreProperty(name: String, previous: String?) {
         val file = internalPropertiesFile()
         if (previous == null) {
             if (!file.exists()) return
             val props = Properties()
             file.inputStream().use { props.load(it) }
-            if (props.remove(MCP_BRAVE_MODE_TOGGLE) == null) return
+            if (props.remove(name) == null) return
             writeProps(file, props)
         } else {
             val props = Properties()
             if (file.exists()) file.inputStream().use { props.load(it) }
-            if (props.getProperty(MCP_BRAVE_MODE_TOGGLE) == previous) return
-            props.setProperty(MCP_BRAVE_MODE_TOGGLE, previous)
+            if (props.getProperty(name) == previous) return
+            props.setProperty(name, previous)
             writeProps(file, props)
         }
     }

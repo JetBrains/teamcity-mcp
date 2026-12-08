@@ -54,6 +54,7 @@ Configuration is done via TeamCity internal properties
 | `teamcity.ai.mcp.enabled` | `true`  | Master switch for the MCP server. |
 | `teamcity.ai.mcp.braveMode.enabled` | `true` | Enable modifying operations (PUT, DELETE, arbitrary POST). |
 | `teamcity.ai.mcp.pipeline.enabled` | `true`  | Enable pipeline tools. |
+| `teamcity.ai.mcp.rest.post.allowNonPersonal` | `false` | Let safe mode queue non-personal builds. |
 
 ## Connecting an AI agent
 

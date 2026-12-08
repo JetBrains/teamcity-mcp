@@ -209,6 +209,18 @@ abstract class McpIntegrationTestBase {
         }
     }
 
+    protected fun createBuildType(buildTypeId: String, projectId: String) {
+        val payload = buildJsonObject {
+            put("id", buildTypeId)
+            put("name", buildTypeId)
+            put("project", buildJsonObject { put("id", projectId) })
+        }
+        val response = sendTeamCityRequest("/app/rest/buildTypes", "POST", payload.toString())
+        check(response.statusCode() in 200..299) {
+            "Failed to create build configuration '$buildTypeId': HTTP ${response.statusCode()} body=${response.body()}"
+        }
+    }
+
     protected fun deleteProject(projectId: String) {
         val response = sendTeamCityRequest("/app/rest/projects/id:$projectId", "DELETE")
         check(response.statusCode() in 200..299 || response.statusCode() == 404) {

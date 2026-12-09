@@ -13,6 +13,9 @@ source "$SCRIPT_DIR/common.sh"
 
 WORK_DIR="/home/agent/project"
 
+# Pinned so the CLI does not auto-route to a Pro model the API key may have no quota for.
+GEMINI_MODEL="gemini-3.5-flash-lite"
+
 cmd_configure() {
     local container="$1"
     local mcp_url="$2"
@@ -44,6 +47,7 @@ cmd_run_prompt() {
         -e "GEMINI_API_KEY=$gemini_api_key" \
         "$container" \
         timeout 120 gemini \
+            --model "$GEMINI_MODEL" \
             --screen-reader true \
             --sandbox-mode none \
             --approval-mode yolo \
@@ -57,6 +61,7 @@ cmd_run_prompt() {
             -e "GEMINI_API_KEY=$gemini_api_key" \
             "$container" \
             timeout 120 gemini \
+                --model "$GEMINI_MODEL" \
                 --screen-reader true \
                 --sandbox false \
                 --approval-mode yolo \

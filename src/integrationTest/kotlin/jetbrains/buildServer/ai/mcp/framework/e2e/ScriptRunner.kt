@@ -66,8 +66,9 @@ class ScriptRunner(private val scriptsDir: String) {
     /**
      * Run a script with automatic retry on external AI API errors.
      *
-     * If the first attempt fails with a detected external API error (overload,
-     * rate-limit, 500), retries up to [maxRetries] times with a delay.
+     * If the first attempt fails with a detected transient external API error
+     * (overload, rate-limit, 500), retries up to [maxRetries] times with a delay.
+     * [AgentOutput.isPermanentApiError] is returned at once without a retry.
      * Returns the last [AgentOutput] — callers should chain
      * [AgentOutput.assumeExternalApiAvailable] to skip the test if all retries failed.
      */

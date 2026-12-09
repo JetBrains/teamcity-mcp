@@ -117,10 +117,21 @@ data class AgentOutput(
      * True when the output indicates the external AI provider API returned a
      * transient error (overload, rate-limit, internal server error).
      * These are provider-side issues, not MCP plugin problems.
+     *
+     * False for a [isPermanentApiError], which a retry or a later run does not fix.
      */
     val isExternalApiError: Boolean by lazy {
         val combined = stdout + "\n" + stderr
-        EXTERNAL_API_ERROR_PATTERNS.any { it.containsMatchIn(combined) }
+        !isPermanentApiError && EXTERNAL_API_ERROR_PATTERNS.any { it.containsMatchIn(combined) }
+    }
+
+    /**
+     * True when the external AI provider API rejected the request for a longer-lasting reason:
+     * an exhausted daily quota, a model the API key has no quota for, or an invalid API key.
+     */
+    val isPermanentApiError: Boolean by lazy {
+        val combined = stdout + "\n" + stderr
+        PERMANENT_API_ERROR_PATTERNS.any { it.containsMatchIn(combined) }
     }
 
     // -- diagnostics --
@@ -149,11 +160,22 @@ data class AgentOutput(
     // -- assertions --
 
     /**
-     * Skip the test when the output shows an external AI API error
-     * (e.g. Anthropic 529 Overloaded, Gemini 500 Internal, rate limits).
+     * Skip the test when the output shows a transient external AI API error
+     * (e.g. Anthropic 529 Overloaded, Gemini 500 Internal, rate limits), and fail it
+     * when the output shows a [isPermanentApiError], so the build does not pass
+     * with the agent's tests ignored.
      * Must be called before hard assertions like [assertExitCode].
+     *
+     * The failure is an [IllegalStateException] rather than an [AssertionError],
+     * so `retryOnAssertionFailure` does not repeat a call that cannot succeed.
      */
     fun assumeExternalApiAvailable(label: String = ""): AgentOutput {
+        check(!isPermanentApiError) {
+            "${if (label.isNotEmpty()) "$label: " else ""}" +
+                "External AI API rejected the request permanently (quota exhausted or invalid API key) — " +
+                "fix the API key or the model in the build configuration. " +
+                "stderr: ${stderr.take(2000)}"
+        }
         Assumptions.assumeFalse(
             isExternalApiError,
             "${if (label.isNotEmpty()) "$label: " else ""}" +
@@ -238,6 +260,27 @@ data class AgentOutput(
             Regex("\"status\":\\s*\"INTERNAL\""),
             Regex("Unable to connect to LLM", RegexOption.IGNORE_CASE),
             Regex("at capacity", RegexOption.IGNORE_CASE),
+        )
+
+        /**
+         * Patterns that identify external AI provider API errors a retry does not fix.
+         * They take precedence over [EXTERNAL_API_ERROR_PATTERNS]: a Gemini quota error
+         * also carries a 429 code and a link to the rate-limits page.
+         */
+        internal val PERMANENT_API_ERROR_PATTERNS = listOf(
+            // Gemini: daily quota used up, or no quota for the model on the key's tier ("limit: 0")
+            Regex("TerminalQuotaError"),
+            Regex("exhausted your daily quota", RegexOption.IGNORE_CASE),
+            Regex("Quota exceeded for metric: \\S+, limit: 0,"),
+            // Gemini: invalid API key
+            Regex("API_KEY_INVALID"),
+            Regex("API key not valid", RegexOption.IGNORE_CASE),
+            // OpenAI: no credits left, invalid API key
+            Regex("insufficient_quota"),
+            Regex("invalid_api_key"),
+            // Anthropic: no credits left, invalid API key
+            Regex("credit balance is too low", RegexOption.IGNORE_CASE),
+            Regex("invalid x-api-key", RegexOption.IGNORE_CASE),
         )
     }
 }

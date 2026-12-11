@@ -413,6 +413,10 @@ both come from `GET /app/pipeline/provider/vcs`. Without the `username` the upda
 
 If an update returns 500, the most common cause is a missing `externalVcsRootId` for external VCS roots.
 
+A successful update returns the saved pipeline. Starting from 2027.1, its `errors` field lists non-blocking YAML
+validation warnings (`level: "WARNING"`); validation errors fail the update with 400. Older versions have no `errors`
+field.
+
 ---
 
 # Diagnosing Failed Pipeline Runs

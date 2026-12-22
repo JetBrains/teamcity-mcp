@@ -33,9 +33,9 @@ The plugin exposes the following capabilities to connected AI agents over MCP:
 
 ## Installation
 
-1. Download the latest `mcp.zip` from
-   [Releases](https://github.com/JetBrains/teamcity-mcp/releases) (or build it
-   yourself — see [Building from source](#building-from-source)).
+1. Check [Releases](https://github.com/JetBrains/teamcity-mcp/releases) for
+   a compatible `mcp.zip`. If one is listed, download it. To build your own
+   zip, check the [source build prerequisites](#building-from-source) first.
 2. In TeamCity, go to **Administration → Plugins → Upload plugin zip** and
    upload `mcp.zip`.
 3. Enable the plugin and restart the TeamCity server (the plugin descriptor
@@ -76,10 +76,9 @@ compliant client works. Point it at `/app/mcp` and supply the bearer token.
 
 ## Building from source
 
-> **Note:** The build pulls TeamCity SDK artifacts from a JetBrains Maven
-> repository that currently requires credentials. See
-> [CONTRIBUTING.md](CONTRIBUTING.md#building-the-plugin) for setup details if
-> you hit auth errors.
+The build defaults to JDK 21 and requires TeamCity SDK artifacts, including
+internal modules. See [Building the plugin](CONTRIBUTING.md#building-the-plugin)
+for the repository credentials or local Maven repository setup.
 
 ```bash
 ./gradlew serverPlugin

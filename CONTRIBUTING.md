@@ -25,17 +25,16 @@ need to get a working dev environment and land a change.
 
 ### Building the plugin
 
-```bash
-./gradlew serverPlugin
-```
+Both compilation and unit tests require Gradle to resolve these TeamCity
+modules at the same version (default `2026.3-SNAPSHOT`):
 
-The plugin zip is written to `build/distributions/mcp.zip`.
+- `org.jetbrains.teamcity:server-web-api`
+- `org.jetbrains.teamcity.internal:server`
+- `org.jetbrains.teamcity.internal:web`
+- `org.jetbrains.teamcity.internal:fus-events-model`
 
-#### TeamCity SDK credentials
-
-The plugin depends on TeamCity SDK artifacts hosted at
-`https://packages.jetbrains.team/maven/p/tc/maven`. That repository currently
-requires JetBrains Space credentials. Provide them via Gradle properties:
+If you have access to `https://packages.jetbrains.team/maven/p/tc/maven`,
+configure the default repository credentials in your user Gradle properties:
 
 ```properties
 # ~/.gradle/gradle.properties  (NEVER check this in)
@@ -43,19 +42,34 @@ spaceUsername=your-username
 spacePassword=your-personal-token
 ```
 
-If you have a local Maven mirror of the TeamCity SDK, point Gradle at it
-instead:
+```bash
+./gradlew serverPlugin
+```
+
+Alternatively, point Gradle at a local Maven repository containing the
+required artifacts and metadata:
 
 ```bash
 ./gradlew serverPlugin -PTC_LOCAL_REPO_ABS=/absolute/path/to/local/maven/repo
 ```
 
-We're tracking the rough edges around external contributor access to the
-TeamCity SDK — please open an issue if you're blocked.
+`TC_LOCAL_REPO_ABS` takes precedence over `TC_LOCAL_REPO`. Either replaces
+only the first repository. For each setting, Gradle project properties take
+precedence over JVM system properties, then environment variables.
+
+If Gradle reports `Username must not be null!` for the TeamCity repository,
+check that Gradle can read your credentials or that it picked up your local
+repository path. If it reports missing modules, check the selected repository
+and version. Removing the first repository leaves the same dependencies to resolve.
+Use `-PteamcityVersion=...` only if you have a compatible set of artifacts
+at that version. A TeamCity server distribution for integration tests does
+not configure a Maven repository.
+
+The plugin zip is written to `build/distributions/mcp.zip`.
 
 ### Running tests
 
-**Unit tests** (fast, no external dependencies):
+**Unit tests** (same SDK setup, no running TeamCity server required):
 
 ```bash
 ./gradlew test
